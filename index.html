@@ -1146,6 +1146,38 @@ function resetDefaults(){
   render();
 }
 
+/* ---------------- URL params ----------------
+   ?host=contabo&users=100&dbGB=200 … opens the page with those choices, and the URL follows every change,
+   so the address can be shared. Settings left at their defaults are not written. */
+const TABS = ["oracle","contabo","client","split"];
+function readUrl(){
+  const q = new URLSearchParams(location.search);
+  const h = q.get("host"); if(TABS.includes(h)){ tab = h; store.set("tab", tab); }
+  const u = parseInt(q.get("users"), 10);
+  if(u > 0){
+    const chip = document.querySelector(`#usersBox button.chip[data-u="${u}"]`);
+    usersSel = chip ? String(u) : "custom";
+    if(!chip){ $("uCustom").value = Math.min(2000, u); store.set("in:uCustom", $("uCustom").value); }
+    store.set("usersSel", usersSel);
+  }
+  for(const id of INPUT_IDS){
+    const v = q.get(id); if(v === null) continue;
+    const el = $(id);
+    if(el.tagName === "SELECT" && ![...el.options].some(o => o.value === v)) continue;
+    if(el.tagName !== "SELECT" && !isFinite(parseFloat(v))) continue;
+    el.value = v; store.set("in:"+id, v);
+  }
+}
+function writeUrl(c){
+  const q = new URLSearchParams(location.search);
+  for(const k of ["host","users",...INPUT_IDS]) q.delete(k);
+  q.set("host", tab);
+  q.set("users", c.users);
+  for(const id of INPUT_IDS) if($(id).value !== defaultOf($(id))) q.set(id, $(id).value);
+  const url = location.pathname + "?" + q.toString() + location.hash;
+  if(url !== location.pathname + location.search + location.hash) history.replaceState(null, "", url);
+}
+
 let openFree = store.get("openFree", {});
 function render(){
   const c = cfg(), s = sizing(c), items = buildItems(c, s), r = compute(c, s, items);
@@ -1159,6 +1191,7 @@ function render(){
     : "We pay for the files and their old versions.";
   $("vatCustomWrap").hidden = $("vat").value !== "custom";
   renderNotes(); renderHero(c, r); renderSizing(c, s); renderTable(c, r); renderDomains(c); renderCheck();
+  writeUrl(c);
   window.__last = {c, s, r};               // for testing in the console
 }
 
@@ -1235,6 +1268,7 @@ function init(){
     if(saved !== null) $(id).value = saved;
     $(id).addEventListener("input", () => { store.set("in:"+id, $(id).value); if(id==="uCustom"){ usersSel="custom"; store.set("usersSel","custom"); } render(); });
   }
+  readUrl();   // URL params win over what was saved in this browser
   document.querySelectorAll("#usersBox button.chip").forEach(b => b.addEventListener("click", () => { usersSel = b.dataset.u; store.set("usersSel", usersSel); render(); }));
   $("uCustom").addEventListener("focus", () => { usersSel = "custom"; store.set("usersSel","custom"); render(); });
   document.querySelectorAll("#tabs .chip").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; store.set("tab", tab); render(); }));
